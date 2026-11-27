@@ -1,0 +1,196 @@
+name: NEXORA - Actualizacion diaria
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 11 * * *'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: nexora-pages
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - name: Generar edicion y SEO
+        shell: bash
+        run: |
+          python3 - <<'PYTHON_NEXORA'
+          import datetime as dt, email.utils, hashlib, html, json, os, re, shutil, sys, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          
+          BASE='https://santymc09-cloudsancho.github.io/'
+          ROOT=Path.cwd(); STATE=ROOT/'nexora-data.json'; OUT=ROOT/'_nexora_public'
+          FEEDS=[('Mozilla en español','Tecnología','https://blog.mozilla.org/press-es/feed/',{'blog.mozilla.org'}),('GitHub Changelog','Software','https://github.blog/changelog/feed/',{'github.blog'}),('NASA Science','Ciencia','https://science.nasa.gov/feed/photojournal/latest-content/',{'science.nasa.gov'}),('Mozilla','Tecnología','https://blog.mozilla.org/en/feed/',{'blog.mozilla.org'})]
+          RESOURCES=[
+          ('Photopea','Diseño','https://www.photopea.com/','Edita imágenes y archivos PSD directamente en el navegador.','Abre una copia de tu imagen, ajusta el tamaño y exporta en PNG o JPEG. Revisa el peso antes de compartirla.'),
+          ('Squoosh','Diseño','https://squoosh.app/','Compara formatos y niveles de compresión visualmente.','Carga una fotografía, compara la vista original con WebP y descarga la versión que mantenga detalle suficiente.'),
+          ('Excalidraw','Productividad','https://excalidraw.com/','Crea esquemas y diagramas con un estilo de pizarra.','Dibuja tres bloques para un proyecto, conecta sus dependencias y exporta el resultado para tu equipo.'),
+          ('diagrams.net','Productividad','https://app.diagrams.net/','Construye diagramas de flujo y mapas de procesos.','Elige almacenamiento local, crea un flujo de cuatro pasos y guarda una copia editable junto con el PDF.'),
+          ('Audacity','Audio','https://www.audacityteam.org/','Editor de audio de código abierto para ordenador.','Importa una grabación de prueba, recorta el silencio inicial y exporta una copia sin modificar el original.'),
+          ('OBS Studio','Video','https://obsproject.com/','Graba pantalla y produce transmisiones con escenas.','Crea una escena de captura de ventana, añade un micrófono y graba treinta segundos para revisar niveles.'),
+          ('HandBrake','Video','https://handbrake.fr/','Convierte vídeos a formatos de uso común.','Selecciona un clip corto, conserva la resolución necesaria y compara tamaño y calidad tras la conversión.'),
+          ('GIMP','Diseño','https://www.gimp.org/','Editor libre de imágenes con capas.','Abre una foto, duplica la capa original y prueba un ajuste de contraste antes de exportar.'),
+          ('Inkscape','Diseño','https://inkscape.org/','Diseña ilustraciones y logotipos vectoriales.','Crea un icono sencillo con formas geométricas y guarda el SVG para que pueda escalar sin perder nitidez.'),
+          ('Krita','Diseño','https://krita.org/','Aplicación libre de ilustración digital.','Crea un lienzo pequeño, separa boceto y color en capas y conserva el archivo de trabajo.'),
+          ('Blender','Creatividad','https://www.blender.org/','Suite abierta para modelado y animación 3D.','Empieza con formas básicas y una luz; usa una resolución reducida para probar el render antes del final.'),
+          ('LibreOffice','Productividad','https://www.libreoffice.org/','Suite de oficina libre para documentos y hojas de cálculo.','Crea una hoja con tus gastos semanales y exporta una versión PDF para compartirla sin alterar fórmulas.'),
+          ('VLC','Video','https://www.videolan.org/vlc/','Reproductor multimedia de código abierto.','Abre un vídeo local y prueba la velocidad de reproducción para revisar con más detalle una escena.'),
+          ('KeePassXC','Seguridad','https://keepassxc.org/','Gestor local de contraseñas de código abierto.','Crea una base de prueba con contraseña maestra robusta y prepara una copia de seguridad protegida.'),
+          ('Bitwarden','Seguridad','https://bitwarden.com/','Gestor de contraseñas con plan gratuito disponible.','Prueba el generador de contraseñas y activa un segundo factor para proteger tu bóveda.'),
+          ('Firefox','Tecnología','https://www.mozilla.org/es-ES/firefox/','Navegador con opciones de privacidad y extensiones.','Revisa la protección contra rastreo y elimina extensiones que ya no utilizas.'),
+          ('Internet Archive','Aprendizaje','https://archive.org/','Biblioteca digital con materiales de acceso diverso.','Busca un tema histórico y comprueba los derechos de cada obra antes de reutilizarla.'),
+          ('Wikimedia Commons','Creatividad','https://commons.wikimedia.org/','Repositorio de medios con licencias indicadas por archivo.','Busca una imagen, revisa su licencia individual y conserva los datos de atribución.'),
+          ('Project Gutenberg','Aprendizaje','https://www.gutenberg.org/','Biblioteca de libros electrónicos de acceso libre.','Busca una obra clásica y revisa su situación de derechos en tu país antes de redistribuirla.'),
+          ('MDN Web Docs','Aprendizaje','https://developer.mozilla.org/es/','Documentación para aprender tecnologías web.','Empieza con una página sobre HTML, reproduce un ejemplo pequeño y compara el resultado en tu navegador.'),
+          ('Kdenlive','Video','https://kdenlive.org/','Editor de vídeo libre para montaje de clips.','Crea una secuencia, corta dos fragmentos y exporta una prueba antes de editar material largo.'),
+          ('Calibre','Productividad','https://calibre-ebook.com/','Organizador y conversor de libros electrónicos.','Añade un libro propio o de libre acceso y revisa los metadatos antes de exportar una copia.'),
+          ('Joplin','Productividad','https://joplinapp.org/','Aplicación de notas con opciones locales y sincronización.','Crea un cuaderno para tus ideas y prueba la exportación antes de elegir un método de sincronización.'),
+          ('OpenStreetMap','Aprendizaje','https://www.openstreetmap.org/','Mapa colaborativo con datos abiertos.','Explora tu zona y revisa las condiciones de atribución si incorporas datos a un proyecto.'),
+          ('Syncthing','Productividad','https://syncthing.net/','Sincroniza carpetas entre dispositivos propios.','Empieza con una carpeta de prueba y revisa cómo se propagan los cambios antes de usar documentos importantes.'),
+          ('Pencil2D','Creatividad','https://www.pencil2d.org/','Herramienta libre para animación 2D dibujada.','Dibuja cuatro fotogramas de una pelota rebotando y revisa su ritmo antes de añadir detalles.'),
+          ('Shotcut','Video','https://shotcut.org/','Editor de vídeo libre con filtros y línea de tiempo.','Importa un clip, aplica un corte y exporta una muestra para verificar el formato.'),
+          ('7-Zip','Productividad','https://www.7-zip.org/','Compresor y extractor de archivos para escritorio.','Crea un archivo ZIP de una carpeta de prueba y verifica que se extrae correctamente.'),
+          ('Notepad++','Productividad','https://notepad-plus-plus.org/','Editor de texto ligero para Windows.','Abre un archivo de texto, usa la búsqueda para localizar una frase y guarda una copia.'),
+          ('Darktable','Diseño','https://www.darktable.org/','Flujo de revelado fotográfico de código abierto.','Importa una foto compatible, ajusta exposición y exporta una copia JPEG sin sobrescribir el archivo original.')]
+          
+          def esc(x): return html.escape(str(x),quote=True)
+          def txt(x): return ' '.join(html.unescape(x or '').split())
+          def parse_date(s):
+              try: d=email.utils.parsedate_to_datetime(s)
+              except (TypeError,ValueError):
+                  try: d=dt.datetime.fromisoformat(s.replace('Z','+00:00'))
+                  except (TypeError,ValueError,AttributeError): return None
+              if d.tzinfo is None: d=d.replace(tzinfo=dt.timezone.utc)
+              return d.astimezone(dt.timezone.utc)
+          def allowed(url,hosts):
+              try:
+                  u=urllib.parse.urlsplit(url); return u.scheme=='https' and u.hostname in hosts and not u.username and not u.password
+              except ValueError: return False
+          
+          def parse_feed(raw,source,category,hosts,now):
+              if len(raw)>2_000_000 or re.search(br'<!\s*(DOCTYPE|ENTITY)',raw,re.I): raise ValueError('XML no admitido')
+              root=ET.fromstring(raw); out=[]
+              for node in root.findall('.//item')+root.findall('.//{http://www.w3.org/2005/Atom}entry'):
+                  def get(*names):
+                      for n in names:
+                          v=node.find(n)
+                          if v is not None and v.text: return v.text
+                      return ''
+                  title=txt(get('title','{http://www.w3.org/2005/Atom}title')); link=get('link')
+                  if not link:
+                      for a in node.findall('{http://www.w3.org/2005/Atom}link'):
+                          if a.get('rel','alternate')=='alternate': link=a.get('href',''); break
+                  date=parse_date(get('pubDate','{http://www.w3.org/2005/Atom}published','{http://www.w3.org/2005/Atom}updated'))
+                  if not title or len(title)>350 or not allowed(link,hosts) or not date or date>now+dt.timedelta(hours=2): continue
+                  u=urllib.parse.urlsplit(link); link=urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,u.query,'')); ident=hashlib.sha256(link.encode()).hexdigest()[:20]
+                  out.append(dict(id=ident,title=title,url=link,source=source,category=category,date=date.isoformat()))
+              return out[:35]
+          
+          def load_feed(feed,now):
+              source,cat,url,hosts=feed
+              req=urllib.request.Request(url,headers={'User-Agent':'NexoraEditorial/2.0 (+https://santymc09-cloudsancho.github.io/)','Accept':'application/rss+xml, application/atom+xml, application/xml, text/xml'})
+              with urllib.request.urlopen(req,timeout=15) as r:
+                  if not allowed(r.geturl(),hosts): raise ValueError('Redirección fuera de fuente')
+                  return parse_feed(r.read(2_000_001),source,cat,hosts,now)
+          
+          def merge(old,new,now):
+              by={x['id']:x for x in old+new}; cutoff=now-dt.timedelta(days=120)
+              return sorted([x for x in by.values() if parse_date(x['date']) and cutoff<=parse_date(x['date'])<=now+dt.timedelta(hours=2)],key=lambda x:x['date'],reverse=True)[:250]
+          
+          def news_cards(items):
+              if not items: return '<p class="edition-empty">Aún no hay titulares verificados disponibles. Mientras tanto, explora nuestra biblioteca de recursos y guías.</p>'
+              return ''.join(f'<article class="edition-story"><div class="edition-meta"><span>{esc(x["category"])}</span> · {esc(x["source"])} · <time datetime="{esc(x["date"])}">{esc(x["date"][:10])}</time></div><h3><a href="{esc(x["url"])}" rel="noopener noreferrer">{esc(x["title"])}</a></h3><a class="edition-link" href="{esc(x["url"])}" rel="noopener noreferrer">Leer en la fuente original ↗</a></article>' for x in items)
+          
+          def resource_card(r):
+              name,cat,url,desc,tip=r
+              return f'<article class="resource-tile"><span class="edition-meta">{esc(cat)}</span><h3>{esc(name)}</h3><p>{esc(desc)}</p><p class="resource-tip">{esc(tip)}</p><a class="edition-link" href="{esc(url)}" rel="noopener noreferrer">Visitar web oficial ↗</a></article>'
+          
+          def replace_once(s,pattern,replacement):
+              result,n=re.subn(pattern,lambda _:replacement,s,count=1,flags=re.S)
+              if n!=1: raise ValueError('No se encontró la sección requerida: '+pattern)
+              return result
+          
+          CSS='''
+          .edition-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 12px;font-size:12px;font-weight:750;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}.edition-top span:first-child{color:var(--accent)}.edition-hero{display:grid;grid-template-columns:1.3fr .7fr;background:#102c36;color:#f5fffa;border-radius:20px;overflow:hidden;min-height:300px}.edition-intro{padding:40px}.edition-intro h1{font-size:clamp(38px,6vw,76px);line-height:1;letter-spacing:-.065em;margin:14px 0 18px}.edition-intro p{max-width:590px;color:#c8dfd7}.edition-visual{min-height:210px;position:relative;overflow:hidden;background:radial-gradient(circle at 70% 24%,#377f71,transparent 62%),#163b45;display:grid;place-items:center}.edition-visual svg{width:min(90%,320px);height:auto}.edition-visual span{position:absolute;bottom:14px;right:20px;color:#a9e8ca;font-size:11px;letter-spacing:.15em}.edition-section{margin:34px 0}.edition-section h2{font-size:clamp(25px,3vw,36px);letter-spacing:-.045em;margin:0 0 6px}.edition-sub{color:var(--muted);font-size:14px;margin:0 0 18px}.edition-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px}.edition-stream,.edition-feature,.resource-tile{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:23px;min-width:0}.edition-story{border-bottom:1px solid var(--line);padding:17px 0}.edition-story:first-child{padding-top:0}.edition-story:last-child{border:0;padding-bottom:0}.edition-meta{font-size:11px;font-weight:750;color:var(--muted);letter-spacing:.035em}.edition-meta span{color:var(--accent)}.edition-story h3,.resource-tile h3{font-size:20px;line-height:1.3;letter-spacing:-.02em;margin:7px 0}.edition-story h3 a:hover,.edition-link:hover{text-decoration:underline}.edition-link{font-size:13px;font-weight:750;color:var(--accent);display:inline-block;margin-top:9px}.edition-feature .resource-tile{border:0;padding:0;background:transparent}.edition-feature h3{font-size:30px}.resource-tip{font-size:14px;color:var(--muted)}.edition-badge{display:inline-block;padding:5px 9px;border-radius:6px;background:#d7f4e5;color:#164a39;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:14px}.edition-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:17px}.resource-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}.edition-empty{color:var(--muted)}.edition-archive{max-width:860px;margin:35px auto}.edition-archive .edition-story{padding:18px 0}.edition-archive h1{font-size:clamp(32px,5vw,55px);letter-spacing:-.05em;line-height:1.1}.edition-archive .edition-stream{margin:20px 0}.edition-source-note{font-size:12px;color:var(--muted);margin:14px 0}.edition-feature p{overflow-wrap:anywhere}@media(max-width:760px){.edition-hero,.edition-layout{grid-template-columns:1fr}.edition-intro{padding:27px}.edition-visual{min-height:160px}.edition-visual svg{width:180px}.resource-grid{grid-template-columns:1fr 1fr}.edition-top{font-size:10px}.edition-stream,.edition-feature,.resource-tile{padding:17px}}@media(max-width:480px){.resource-grid{grid-template-columns:1fr}.edition-top{align-items:flex-start;flex-direction:column;gap:3px}}
+          '''
+          ART='<svg viewBox="0 0 300 230" aria-hidden="true" fill="none"><g stroke="#8fe4c0" opacity=".35"><circle cx="150" cy="115" r="98"/><circle cx="150" cy="115" r="70"/><ellipse cx="150" cy="115" rx="42" ry="98"/><path d="M52 115h196M69 65h162M69 165h162"/></g><path d="M35 175 92 112 132 143 192 73 264 39" stroke="#aaf3d0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g fill="#d8ffec"><circle cx="35" cy="175" r="5"/><circle cx="92" cy="112" r="5"/><circle cx="132" cy="143" r="5"/><circle cx="192" cy="73" r="5"/><circle cx="264" cy="39" r="7"/></g><rect x="22" y="22" width="60" height="34" rx="7" fill="#24675c"/><text x="52" y="44" fill="#d8ffec" text-anchor="middle" font-size="14" font-weight="bold">N.</text></svg>'
+          
+          def build(now,state):
+              local=now.astimezone(ZoneInfo('America/Bogota')); day=local.date(); items=state['items']; resource=RESOURCES[day.toordinal()%len(RESOURCES)]
+              if OUT.exists(): shutil.rmtree(OUT)
+              OUT.mkdir()
+              for p in ROOT.iterdir():
+                  if p.is_file() and (p.suffix.lower() in {'.html','.txt','.xml','.js','.ico'} or p.name=='.nojekyll'): shutil.copy2(p,OUT/p.name)
+                  elif p.is_dir() and p.name in {'assets','guias'}: shutil.copytree(p,OUT/p.name)
+              (OUT/'.nojekyll').touch(); (OUT/'assets'/'editorial.css').write_text(CSS,encoding='utf-8')
+              original=(OUT/'index.html').read_text(encoding='utf-8'); stamp=local.strftime('%d/%m/%Y'); last=state.get('last_success',''); status='Última consulta con resultados: '+last[:10] if last else 'Pendiente de primera consulta con resultados'
+              hero=f'<div class="edition-top"><span>● NEXORA / EDICIÓN DIGITAL</span><time datetime="{day}">{stamp} · Colombia</time></div><section class="edition-hero"><div class="edition-intro"><span class="eyebrow light">TECNOLOGÍA · CREATIVIDAD · PRODUCTIVIDAD</span><h1>Tu mundo digital,<br>en un solo lugar.</h1><p>Descubre novedades de fuentes oficiales, recursos útiles y herramientas prácticas en español.</p><div class="edition-actions"><a class="btn primary" href="#actualidad">Ver novedades ↓</a><a class="btn ghost" href="herramientas.html">Usar herramientas ↗</a></div></div><div class="edition-visual">{ART}<span>OBSERVATORIO DIGITAL / N.</span></div></section>'
+              section=f'<section class="edition-section" id="actualidad"><span class="eyebrow">RADAR DIGITAL</span><h2>Últimas novedades</h2><p class="edition-sub">Titulares originales de fuentes oficiales. Los enlaces pueden estar en otro idioma.</p><div class="edition-layout"><div class="edition-stream">{news_cards(items[:7])}<p class="edition-source-note">{esc(status)}. Las fechas son las de la publicación original.</p><a class="edition-link" href="actualidad.html">Ver archivo de novedades →</a></div><aside class="edition-feature"><span class="edition-badge">Selección del día</span>{resource_card(resource)}<p class="edition-source-note">Rotación diaria del catálogo editorial. Algunos servicios tienen planes opcionales de pago.</p><a class="edition-link" href="recursos.html">Explorar los {len(RESOURCES)} recursos →</a></aside></div></section>'
+              home=replace_once(original,r'<section class="hero">.*?</section>',hero+section)
+              home=home.replace('<title>Herramientas gratuitas y guías de tecnología | Nexora</title>','<title>Nexora | Actualidad tecnológica y herramientas gratuitas</title>')
+              home=home.replace('Comprime imágenes, cuenta palabras, calcula porcentajes y aprende tecnología con guías prácticas en español.','Novedades de tecnología, recursos digitales, herramientas gratuitas y guías prácticas en español.')
+              (OUT/'index.html').write_text(home,encoding='utf-8')
+              # Preserve the original site's navigation, scripts, footer and ad integration markers.
+              head=original.split('<main id="main" class="shell">',1)[0]; footer=original[original.index('</main><footer>'):]
+              def page(name,desc,body):
+                  h=replace_once(head,r'<title>.*?</title>',f'<title>{esc(name)} | Nexora</title>'); h=replace_once(h,r'<meta name="description" content="[^"]*">',f'<meta name="description" content="{esc(desc)}">'); h=replace_once(h,r'<meta property="og:title" content="[^"]*">',f'<meta property="og:title" content="{esc(name)} | Nexora">'); h=replace_once(h,r'<meta property="og:description" content="[^"]*">',f'<meta property="og:description" content="{esc(desc)}">'); return h+'<main id="main" class="shell">'+body+footer
+              (OUT/'actualidad.html').write_text(page('Archivo de actualidad','Titulares de fuentes oficiales y enlaces originales.',f'<section class="edition-archive"><span class="eyebrow">RADAR DIGITAL</span><h1>Archivo de actualidad</h1><p class="edition-sub">Novedades de fuentes oficiales · hasta 250 enlaces de los últimos 120 días.</p><div class="edition-stream">{news_cards(items)}</div><p class="edition-source-note">{esc(status)}. Nexora no es la fuente de estos titulares ni reproduce los artículos completos.</p></section>'),encoding='utf-8')
+              (OUT/'recursos.html').write_text(page('Biblioteca de recursos','Recursos digitales, herramientas de diseño, vídeo, seguridad y productividad.',f'<section class="edition-section"><span class="eyebrow">BIBLIOTECA</span><h1>Recursos digitales</h1><p class="edition-sub">{len(RESOURCES)} recursos con una idea práctica para empezar. Pueden existir planes opcionales de pago.</p><div class="resource-grid">'+''.join(resource_card(r) for r in RESOURCES)+'</div></section>'),encoding='utf-8')
+              sitemap=[]
+              for p in sorted(OUT.rglob('*.html')):
+                  rel=p.relative_to(OUT).as_posix(); prefix='/' if rel=='404.html' else ('../' if '/' in rel else '')
+                  s=p.read_text(encoding='utf-8'); url=BASE+('' if rel=='index.html' else rel)
+                  s=re.sub(r'<link[^>]+rel="canonical"[^>]*>','',s); s=re.sub(r'<meta[^>]+property="og:url"[^>]*>','',s)
+                  s=s.replace('</head>',f'<link rel="canonical" href="{esc(url)}"><meta property="og:url" content="{esc(url)}"><link rel="stylesheet" href="{prefix}assets/editorial.css"></head>',1)
+                  s=s.replace(f'href="{prefix}index.html#guias">Guías</a>',f'href="{prefix}index.html#guias">Guías</a><a href="{prefix}actualidad.html">Actualidad</a><a href="{prefix}recursos.html">Recursos</a>',1)
+                  p.write_text(s,encoding='utf-8')
+                  if rel!='404.html': sitemap.append(f'<url><loc>{esc(url)}</loc></url>')
+              (OUT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(sitemap)+'</urlset>',encoding='utf-8')
+              (OUT/'robots.txt').write_text('User-agent: *\nAllow: /\nSitemap: '+BASE+'sitemap.xml\n',encoding='utf-8')
+              print('Páginas:',len(sitemap),'Titulares:',len(items),'Recursos:',len(RESOURCES))
+          
+          def main():
+              now=dt.datetime.now(dt.timezone.utc); state=json.loads(STATE.read_text(encoding='utf-8')) if STATE.exists() else {'items':[],'last_success':''}; new=[]
+              if '--offline' not in sys.argv:
+                  for feed in FEEDS:
+                      try:
+                          found=load_feed(feed,now); new.extend(found); print(feed[0],len(found))
+                      except Exception as e: print('::warning::'+feed[0]+': '+str(e))
+              if new: state['last_success']=now.isoformat()
+              state['items']=merge(state['items'],new,now)
+              if not new and '--offline' not in sys.argv: print('::warning::Sin nuevos resultados verificables; se conserva el archivo disponible.')
+              build(now,state)
+              if '--offline' not in sys.argv: STATE.write_text(json.dumps(state,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+          
+          if __name__=='__main__': main()
+          PYTHON_NEXORA
+      - name: Conservar archivo de titulares
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add nexora-data.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Nexora: actualizar archivo de fuentes'
+            git push origin HEAD:main
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _nexora_public
+      - name: Publicar sitio
+        id: deployment
+        uses: actions/deploy-pages@v4
