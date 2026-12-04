@@ -1,6 +1,14 @@
 {
   "items": [
     {
+      "id": "0bf9454b455f9ac017da",
+      "title": "Accelerating our post-quantum transition",
+      "url": "https://blog.mozilla.org/en/mozilla/post-quantum-transition/",
+      "source": "Mozilla",
+      "category": "Tecnología",
+      "date": "2026-12-03T14:48:08+00:00"
+    },
+    {
       "id": "b50b9521fcad49264932",
       "title": "Memory should be sovereign, and measurable",
       "url": "https://blog.mozilla.org/en/mozilla/ams-card-template/",
@@ -169,5 +177,5 @@
       "date": "2026-09-24T17:00:00+00:00"
     }
   ],
-  "last_success": "2026-12-03T13:28:27.630883+00:00"
+  "last_success": "2026-12-04T19:43:58.392466+00:00"
 }
